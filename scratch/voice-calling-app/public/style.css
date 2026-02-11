@@ -1,7 +1,16 @@
+:root {
+    --glass-bg: rgba(255, 255, 255, 0.03);
+    --glass-border: rgba(255, 255, 255, 0.08);
+    --glass-blur: 20px;
+    --primary-glow: #00c6ff;
+    --text-primary: rgba(255, 255, 255, 0.95);
+    --text-secondary: rgba(255, 255, 255, 0.6);
+}
+
 body {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    background-color: #000;
-    color: #fff;
+    font-family: 'Inter', sans-serif;
+    background-color: #050505;
+    color: var(--text-primary);
     margin: 0;
     height: 100vh;
     overflow: hidden;
@@ -11,20 +20,59 @@ body {
     align-items: center;
 }
 
-/* Start Overlay */
+/* Background Layers */
+.bg-gradient {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 120vw;
+    height: 120vh;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(circle at center, #0a1020 0%, #000000 70%);
+    z-index: -2;
+}
+
+.bg-noise {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0.03;
+    pointer-events: none;
+    z-index: -1;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+}
+
+/* Glassmorphism Utilities (Kept for counter) */
+.glass-pill {
+    background: rgba(20, 20, 20, 0.6);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 100px;
+    padding: 0.8rem 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+    transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+/* Overlay (Simple Black Style, Centered) */
 .overlay {
     position: fixed;
     top: 0;
     left: 0;
     width: 100%;
     height: 100%;
-    background: #000;
-    z-index: 10;
+    z-index: 100;
     display: flex;
     justify-content: center;
     align-items: center;
     cursor: pointer;
     transition: opacity 0.5s ease;
+    background: #000;
 }
 
 .overlay.hidden {
@@ -32,99 +80,116 @@ body {
     pointer-events: none;
 }
 
+/* Ensure content is centered */
 .overlay .content {
     text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
 }
 
 .overlay h1 {
     font-weight: 200;
-    font-size: 2rem;
-    letter-spacing: 2px;
-    margin-bottom: 1rem;
+    font-size: 2.5rem;
+    letter-spacing: -1px;
+    margin: 0 0 1rem 0;
+    color: #fff;
+    text-align: center;
 }
 
 .overlay p {
     font-weight: 300;
-    opacity: 0.6;
-    font-size: 0.9rem;
+    color: var(--text-secondary);
+    font-size: 0.95rem;
+    letter-spacing: 0.5px;
+    margin: 0;
+    text-align: center;
 }
 
-/* Abstract Jelly Blob */
+/* Main App Layout */
+.app-container {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+}
+
+/* Visualizer (Preserving Abstract Jelly Logic) */
+.visualizer-wrapper {
+    position: relative;
+    z-index: 1;
+    margin-bottom: 2rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
 #visualizer-circle {
     width: 200px;
     height: 200px;
-    /* Extreme organic shape */
     border-radius: 54% 46% 42% 58% / 58% 41% 59% 42%;
 
     /* Complex Gradient: "Tasty" Subsurface Scattering look */
-    background:
-        radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 20%),
-        /* Top Highlight */
-        radial-gradient(circle at 70% 80%, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0) 30%),
-        /* Bottom Reflection */
-        linear-gradient(135deg, #00c6ff, #0072ff);
-    /* Base Color (Changed by JS) */
+    /* Highlights are now handled EXCLUSIVELY by ::before and ::after for natural softness */
+    background: linear-gradient(135deg, #00c6ff, #0072ff);
 
-    /* Deep glow + Inner light */
     box-shadow:
         inset 20px 20px 40px rgba(255, 255, 255, 0.4),
         inset -20px -20px 40px rgba(0, 0, 0, 0.2),
         0 0 40px rgba(0, 198, 255, 0.6);
 
     transition: all 0.5s cubic-bezier(0.25, 1, 0.5, 1);
-
-    /* Fast, fluid organic morphing */
     animation: jelly 6s ease-in-out infinite alternate;
-    mix-blend-mode: normal;
     position: relative;
-    z-index: 1;
+    z-index: 10;
     cursor: pointer;
 }
 
-/* Muted State via Class */
+/* Muted State */
 #visualizer-circle.muted {
-    transform: scale(1.0) !important;
-    background:
-        radial-gradient(circle at 35% 25%, rgba(255, 255, 255, 0.8) 0%, rgba(255, 255, 255, 0) 25%),
-        radial-gradient(circle at 65% 75%, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0) 30%),
-        linear-gradient(135deg, #ff4d4d, #990000) !important;
-    box-shadow:
-        inset 5px 5px 20px rgba(255, 255, 255, 0.3),
-        0 0 30px rgba(255, 0, 0, 0.6) !important;
+    transform: scale(0.95) !important;
+    /* Pure linear gradient for muted state, relying on pseudo-elements for shine */
+    background: linear-gradient(135deg, #ff3333, #800000) !important;
+    box-shadow: inset 10px 10px 30px rgba(255, 255, 255, 0.2), 0 0 20px rgba(255, 50, 50, 0.4) !important;
+    animation-play-state: paused;
 }
 
-/* Secondary "Wet" Highlight layer */
+/* NATURAL JELLY HIGHLIGHTS (Softer) */
 #visualizer-circle::before {
     content: '';
     position: absolute;
     top: 15%;
     left: 15%;
-    width: 20%;
-    height: 12%;
+    width: 25%;
+    height: 18%;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.9);
-    filter: blur(2px);
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0));
+    filter: blur(12px);
     transform: rotate(-45deg);
-    opacity: 0.8;
+    opacity: 0.7;
     pointer-events: none;
 }
 
-/* Bottom "Caustic" Reflection layer */
 #visualizer-circle::after {
     content: '';
     position: absolute;
     bottom: 15%;
     right: 15%;
-    width: 15%;
-    height: 10%;
+    width: 20%;
+    height: 15%;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.6);
-    filter: blur(4px);
+    background: linear-gradient(-45deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0));
+    filter: blur(15px);
     transform: rotate(-45deg);
-    opacity: 0.6;
+    opacity: 0.5;
     pointer-events: none;
 }
 
+/* Reverted to Gentle Jelly Morphing */
 @keyframes jelly {
     0% {
         border-radius: 54% 46% 42% 58% / 58% 41% 59% 42%;
@@ -151,34 +216,53 @@ body {
     }
 }
 
+/* Bottom Bar */
+.bottom-bar {
+    position: absolute;
+    bottom: 2rem;
+    left: 0;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+    /* Let clicks pass through if needed */
+}
+
+/* UI Pills */
+#room-counter.hidden,
+#mute-msg.hidden {
+    opacity: 0;
+    transform: translateY(10px);
+    pointer-events: none;
+}
+
+#room-counter {
+    font-weight: 300;
+    font-size: 0.85rem;
+    letter-spacing: 0.5px;
+    color: var(--text-secondary);
+}
+
+.status-dot {
+    width: 6px;
+    height: 6px;
+    background-color: #00ff88;
+    border-radius: 50%;
+    box-shadow: 0 0 8px #00ff88;
+}
+
+/* Mute Message (Restored to Simple Text Style) */
 #mute-msg {
-    margin-top: 3rem;
+    margin-top: 2rem;
     font-size: 0.9rem;
     color: #fff;
     max-width: 300px;
     text-align: center;
     opacity: 0.6;
     transition: opacity 0.5s ease;
-}
-
-#mute-msg.hidden {
-    opacity: 0;
-    pointer-events: none;
-}
-
-#room-counter {
-    position: absolute;
-    /* Place at bottom */
-    bottom: 30px;
-    font-weight: 300;
-    font-size: 0.9rem;
-    opacity: 0.5;
-    letter-spacing: 1px;
-    transition: opacity 0.3s ease;
-    text-align: center;
-    width: 100%;
-}
-
-#room-counter.hidden {
-    opacity: 0;
+    /* Reset absolute positioning from pill style */
+    position: static;
+    background: none;
+    border: none;
+    padding: 0;
 }

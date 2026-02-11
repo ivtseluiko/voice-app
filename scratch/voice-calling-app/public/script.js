@@ -126,12 +126,8 @@ function animateVisualizer() {
     visualizerCircle.style.transform = `scale(${targetScale})`;
 
     // ABSTRACT JELLY BACKGROUND + COLOR
-    // We update the linear-gradient part dynamicallly, keeping the radial highlights
-    visualizerCircle.style.background = `
-        radial-gradient(circle at 30% 20%, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0) 20%),
-        radial-gradient(circle at 70% 80%, rgba(255,255,255,0.5) 0%, rgba(255,255,255,0) 30%),
-        linear-gradient(135deg, ${color}, rgba(${r},${g},${b},0.8))
-    `;
+    // We only update the base gradient color. Highlights are handled by CSS pseudo-elements.
+    visualizerCircle.style.background = `linear-gradient(135deg, ${color}, rgba(${r},${g},${b},0.8))`;
 
     // DYNAMIC BACKLIGHT: Boosted Spread
     const glowOpacity = 0.6 + (smoothedVolume / 80);
@@ -153,7 +149,10 @@ function joinLobby() {
 
 socket.on('room-count', (count) => {
     // Exact Russian Text Requested
-    if (roomCounter) roomCounter.innerText = `Участников: ${count}`;
+    const counterText = document.getElementById('counter-text');
+    if (counterText) {
+        counterText.innerText = `Участников: ${count}`;
+    }
 });
 
 socket.on('user-connected', async (userId) => {
