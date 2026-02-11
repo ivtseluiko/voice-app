@@ -1,0 +1,54 @@
+# Implementation Plan - Voice Calling App
+
+## Goal
+Create a simple voice-only calling application that works over a local network (WiFi) using WebRTC and Socket.io for signaling.
+
+## User Review Required
+> [!NOTE]
+> This app requires both devices to be on the same network and able to access the server's IP address.
+> HTTPS might be required for microphone access on some browsers/devices (e.g., mobile Safari), even on local networks. For testing, `localhost` works fine. For real WiFi testing, we might need a self-signed cert or to configure browser flags.
+
+## Proposed Changes
+
+### Server
+#### [NEW] server/index.js
+- Express server to serve static files.
+- Socket.io for signaling (exchange of SDP and ICE candidates).
+- Store connected users mapping (socket ID -> user ID if needed).
+
+### Client
+#### [NEW] public/index.html
+- Simple UI with:
+  - "My ID" display.
+  - Input field for "Partner ID".
+  - "Call" button.
+  - "End Call" button.
+  - Status messages (Connecting, Calling, In Call).
+  - Audio element (hidden or visible for debug).
+
+#### [NEW] public/script.js
+- WebRTC logic:
+  - `getUserMedia({ audio: true, video: false })`
+  - `RTCPeerConnection` setup with STUN server (Google's public STUN is fine for internet traversal, but for local-only, we might not strictly need it if ICE works locally, but good to have).
+  - Socket.io client logic for:
+    - `offer`, `answer`, `ice-candidate` events.
+
+#### [NEW] public/style.css
+- Basic clean styling.
+
+## Verification Plan
+
+### Automated Tests
+- None planned for this MVP.
+
+### Manual Verification
+1.  **Localhost Test**:
+    - Open two browser tabs of the app on the same machine.
+    - Copy "My ID" from Tab 1.
+    - Paste into "Partner ID" on Tab 2 and click "Call".
+    - Verify audio feedback loop (mute speakers to avoid screeching).
+2.  **Network Test (WiFi)**:
+    - Run server on laptop.
+    - Access `http://<laptop-ip>:<port>` from another device (phone/laptop) on same WiFi.
+    - Call between devices.
+    - Verify audio transmission.
