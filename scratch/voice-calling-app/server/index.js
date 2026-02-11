@@ -11,12 +11,12 @@ const io = new Server(server);
 app.use(express.static(path.join(__dirname, '../public')));
 
 io.on('connection', (socket) => {
-    console.log('A user connected:', socket.id);
+    const ROOM_ID = 'lobby';
 
-    // Join a call
-    socket.on('join-call', (roomId) => {
-        socket.join(roomId);
-        socket.to(roomId).emit('user-connected', socket.id);
+    socket.on('join-room', () => {
+        socket.join(ROOM_ID);
+        console.log(`User ${socket.id} joined ${ROOM_ID}`);
+        socket.to(ROOM_ID).emit('user-connected', socket.id);
     });
 
     // Handle WebRTC signaling
@@ -34,6 +34,7 @@ io.on('connection', (socket) => {
 
     socket.on('disconnect', () => {
         console.log('User disconnected:', socket.id);
+        socket.to(ROOM_ID).emit('user-disconnected', socket.id);
     });
 });
 

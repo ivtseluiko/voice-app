@@ -1,158 +1,228 @@
 const socket = io();
-const myIdEl = document.getElementById('my-id');
-const partnerIdInput = document.getElementById('partner-id');
-const callBtn = document.getElementById('call-btn');
-const hangupBtn = document.getElementById('hangup-btn');
-const statusMsg = document.getElementById('status-msg');
-const remoteAudio = document.getElementById('remote-audio');
 
-let peerConnection;
+// UI Elements
+const overlay = document.getElementById('start-overlay');
+const statusMsg = document.getElementById('status-msg');
+const muteMsg = document.getElementById('mute-msg');
+const visualizerCircle = document.getElementById('visualizer-circle');
+const audioContainer = document.getElementById('audio-container');
+
+// State
 let localStream;
-let partnerId = null;
+let audioContext;
+let analyser;
+let dataArray;
+let isMuted = false;
+const peers = {}; // socketId -> RTCPeerConnection
 
 const rtcConfig = {
-    iceServers: [
-        {
-            urls: 'stun:stun.l.google.com:19302'
-        }
-    ]
+    iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
 };
 
-// 1. Socket Initialization
-socket.on('connect', () => {
-    myIdEl.innerText = socket.id;
-    statusMsg.innerText = "Status: Connected to Server";
+// 1. User Interaction (Click to Start)
+overlay.addEventListener('click', async () => {
+    overlay.classList.add('hidden');
+    statusMsg.innerText = "Initializing...";
+    await initAudio();
+    joinLobby();
 });
 
-// 2. Button Listeners
-callBtn.addEventListener('click', () => {
-    const id = partnerIdInput.value;
-    if (id && id !== socket.id) {
-        partnerId = id;
-        startCall(id);
+// Toggle Mute on Circle Click
+visualizerCircle.addEventListener('click', () => {
+    if (!localStream) return;
+
+    isMuted = !isMuted;
+    const audioTrack = localStream.getAudioTracks()[0];
+    if (audioTrack) {
+        audioTrack.enabled = !isMuted;
+    }
+
+    if (isMuted) {
+        muteMsg.classList.remove('hidden');
     } else {
-        alert("Please enter a valid Partner ID (different from yours).");
+        muteMsg.classList.add('hidden');
     }
 });
 
-hangupBtn.addEventListener('click', endCall);
+// 2. Audio & Visualizer Setup
+async function initAudio() {
+    try {
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
 
-// 3. WebRTC Functions
-async function startCall(targetId) {
-    statusMsg.innerText = `Calling ${targetId}...`;
-    await createPeerConnection(targetId);
+        // Setup Audio Context & Visualizer
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        analyser = audioContext.createAnalyser();
+        analyser.fftSize = 64;
+        const bufferLength = analyser.frequencyBinCount;
+        dataArray = new Uint8Array(bufferLength);
 
-    // Create Offer
-    const offer = await peerConnection.createOffer();
-    await peerConnection.setLocalDescription(offer);
+        // Connect Local Stream to Analyser
+        const localSource = audioContext.createMediaStreamSource(localStream);
+        localSource.connect(analyser);
 
-    socket.emit('offer', {
-        target: targetId,
-        caller: socket.id,
-        sdp: offer
-    });
-
-    toggleButtons(true);
+        animateVisualizer();
+    } catch (err) {
+        console.error("Microphone error:", err);
+    }
 }
 
-async function handleOffer(payload) {
-    statusMsg.innerText = `Incoming call from ${payload.caller}...`;
-    partnerId = payload.caller;
-    await createPeerConnection(partnerId);
+// Colors: Blue -> Light Blue -> Dark Blue -> Light Purple -> Purple -> Dark Purple
+const colors = [
+    [0, 123, 255],   // Blue
+    [100, 200, 255], // Light Blue
+    [0, 50, 150],    // Dark Blue
+    [200, 150, 255], // Light Purple
+    [150, 50, 255],  // Purple
+    [80, 0, 150]     // Dark Purple
+];
 
-    await peerConnection.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+let currentIndex = 0;
+let nextIndex = 1;
+let interpolationFactor = 0;
 
-    const answer = await peerConnection.createAnswer();
-    await peerConnection.setLocalDescription(answer);
+function animateVisualizer() {
+    if (!analyser) return;
 
-    socket.emit('answer', {
-        target: payload.caller,
-        caller: socket.id,
-        sdp: answer
-    });
+    requestAnimationFrame(animateVisualizer);
 
-    toggleButtons(true);
+    if (isMuted) {
+        // Red state when muted
+        visualizerCircle.style.transform = `scale(1.0)`;
+        visualizerCircle.style.background = `radial-gradient(circle at 30% 30%, rgba(255,200,200,0.4), rgb(200, 0, 0))`;
+        visualizerCircle.style.boxShadow = `0 0 20px rgba(255, 0, 0, 0.5)`;
+        return;
+    }
+
+    analyser.getByteFrequencyData(dataArray);
+
+    let sum = 0;
+    for (let i = 0; i < dataArray.length; i++) {
+        sum += dataArray[i];
+    }
+    const average = sum / dataArray.length;
+
+    // Scale: Smoother, less jumpy
+    const targetScale = 1 + (average / 200);
+    // We could use linear interpolation for scale too, but direct mapping is reactive enough for voice.
+
+    // Color Transition Logic
+    // Move factor based on volume. Louder = faster change? 
+    // Or just simple continuous smooth flow? Let's do continuous slow flow + volume boost
+    interpolationFactor += 0.005 + (average / 5000);
+
+    if (interpolationFactor >= 1) {
+        interpolationFactor = 0;
+        currentIndex = nextIndex;
+        nextIndex = (nextIndex + 1) % colors.length;
+    }
+
+    const c1 = colors[currentIndex];
+    const c2 = colors[nextIndex];
+
+    const r = Math.round(c1[0] + (c2[0] - c1[0]) * interpolationFactor);
+    const g = Math.round(c1[1] + (c2[1] - c1[1]) * interpolationFactor);
+    const b = Math.round(c1[2] + (c2[2] - c1[2]) * interpolationFactor);
+
+    const color = `rgb(${r}, ${g}, ${b})`;
+
+    visualizerCircle.style.transform = `scale(${targetScale})`;
+    // Use background instead of radial-gradient for smoother solid color jelly look, or gradient
+    visualizerCircle.style.background = `radial-gradient(circle at 30% 30%, rgba(255,255,255,0.4), ${color})`;
+    visualizerCircle.style.boxShadow = `0 0 ${20 + average / 2}px ${color}`;
 }
 
-async function handleAnswer(payload) {
-    statusMsg.innerText = "Call Accepted";
-    await peerConnection.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+// 3. Signaling & Mesh Networking
+function joinLobby() {
+    socket.emit('join-room');
 }
 
-async function handleIceCandidate(payload) {
-    if (peerConnection) {
+socket.on('user-connected', async (userId) => {
+    console.log('User connected:', userId);
+    await createPeerConnection(userId, true); // true = initiator
+});
+
+socket.on('user-disconnected', (userId) => {
+    console.log('User disconnected:', userId);
+    if (peers[userId]) {
+        peers[userId].close();
+        delete peers[userId];
+    }
+});
+
+socket.on('offer', async (payload) => {
+    await createPeerConnection(payload.caller, false, payload.sdp);
+});
+
+socket.on('answer', async (payload) => {
+    const pc = peers[payload.caller];
+    if (pc) {
+        await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+    }
+});
+
+socket.on('ice-candidate', async (payload) => {
+    const pc = peers[payload.caller];
+    if (pc) {
         try {
-            await peerConnection.addIceCandidate(new RTCIceCandidate(payload.candidate));
+            await pc.addIceCandidate(new RTCIceCandidate(payload.candidate));
         } catch (e) {
-            console.error('Error adding received ice candidate', e);
+            console.error('Error adding ice candidate', e);
         }
     }
-}
+});
 
-async function createPeerConnection(targetId) {
-    // Get Local Stream if not already
-    if (!localStream) {
-        try {
-            localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-        } catch (err) {
-            console.error("Error accessing microphone:", err);
-            alert("Could not access microphone. Please allow permissions.");
-            return;
+async function createPeerConnection(targetId, isInitiator, offerSdp = null) {
+    if (peers[targetId]) return; // Already exists
+
+    const pc = new RTCPeerConnection(rtcConfig);
+    peers[targetId] = pc;
+
+    // Add local stream
+    localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+
+    // Handle remote stream
+    pc.ontrack = (event) => {
+        // 1. Play the audio (Standard WebRTC)
+        const remoteStream = event.streams[0];
+        const audioEl = new Audio();
+        audioEl.srcObject = remoteStream;
+        audioEl.autoplay = true;
+        audioContainer.appendChild(audioEl);
+
+        // 2. Connect to Visualizer
+        // We need to clone the stream or source to connect it to Web Audio API
+        // while also letting it play via the <audio> element or audioContext.destination
+        if (audioContext) {
+            const remoteSource = audioContext.createMediaStreamSource(remoteStream);
+            remoteSource.connect(analyser); // Visualize it!
+
+            // Note: createMediaStreamSource disconnects the stream from default output in some browsers.
+            // So we must connect it to destination to hear it.
+            remoteSource.connect(audioContext.destination);
         }
-    }
+    };
 
-    peerConnection = new RTCPeerConnection(rtcConfig);
-
-    // Add local stream tracks to connection
-    localStream.getTracks().forEach(track => {
-        peerConnection.addTrack(track, localStream);
-    });
-
-    // Handle Socket events coming in
-    peerConnection.onicecandidate = (event) => {
+    // ICE Candidates
+    pc.onicecandidate = (event) => {
         if (event.candidate) {
             socket.emit('ice-candidate', {
                 target: targetId,
-                candidate: event.candidate
+                candidate: event.candidate,
+                caller: socket.id
             });
         }
     };
 
-    peerConnection.ontrack = (event) => {
-        remoteAudio.srcObject = event.streams[0];
-    };
-
-    peerConnection.onconnectionstatechange = () => {
-        if (peerConnection.connectionState === 'disconnected' ||
-            peerConnection.connectionState === 'failed' ||
-            peerConnection.connectionState === 'closed') {
-            endCall();
-        }
-    };
-}
-
-function endCall() {
-    if (peerConnection) {
-        peerConnection.close();
-        peerConnection = null;
+    if (isInitiator) {
+        // Create Offer
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        socket.emit('offer', { target: targetId, caller: socket.id, sdp: offer });
+    } else {
+        // Create Answer
+        await pc.setRemoteDescription(new RTCSessionDescription(offerSdp));
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        socket.emit('answer', { target: targetId, caller: socket.id, sdp: answer });
     }
-
-    // We keep local stream active to avoid asking permissions again, or we could stop it.
-    // Generally for a simple app keeping it involves less friction.
-
-    partnerId = null;
-    statusMsg.innerText = "Status: Call Ended";
-    toggleButtons(false);
-    remoteAudio.srcObject = null;
 }
-
-function toggleButtons(inCall) {
-    callBtn.disabled = inCall;
-    hangupBtn.disabled = !inCall;
-    partnerIdInput.disabled = inCall;
-}
-
-// Socket Listeners for Signaling
-socket.on('offer', handleOffer);
-socket.on('answer', handleAnswer);
-socket.on('ice-candidate', handleIceCandidate);

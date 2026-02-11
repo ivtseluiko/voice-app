@@ -1,30 +1,32 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Voice Call</title>
     <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
-    <div class="container">
-        <h1>Voice Call App</h1>
-        
-        <div class="connection-info">
-            <p>My ID: <span id="my-id">Generating...</span></p>
-            <input type="text" id="partner-id" placeholder="Enter Partner ID">
-            <button id="call-btn">Call</button>
-            <button id="hangup-btn" disabled>Hang Up</button>
+    <div id="start-overlay" class="overlay">
+        <div class="content">
+            <h1>Voice Room</h1>
+            <p>Нажми в любом месте, чтобы поговорить</p>
         </div>
-
-        <div class="status-container">
-            <p id="status-msg">Status: Ready</p>
-        </div>
-
-        <audio id="remote-audio" autoplay></audio>
     </div>
+
+    <div class="visualizer-container">
+        <div id="visualizer-circle"></div>
+        <p id="status-msg">Waiting for others...</p>
+        <p id="mute-msg" class="hidden">Вы отключили микрофон.<br>Нажмите на красный круг, чтобы включить</p>
+    </div>
+
+    <!-- Hidden audio container for remote streams -->
+    <div id="audio-container"></div>
 
     <script src="/socket.io/socket.io.js"></script>
     <script src="script.js"></script>
 </body>
+
 </html>
