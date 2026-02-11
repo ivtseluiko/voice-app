@@ -2,10 +2,10 @@ const socket = io();
 
 // UI Elements
 const overlay = document.getElementById('start-overlay');
-const statusMsg = document.getElementById('status-msg');
 const muteMsg = document.getElementById('mute-msg');
 const visualizerCircle = document.getElementById('visualizer-circle');
 const audioContainer = document.getElementById('audio-container');
+const roomCounter = document.getElementById('room-counter');
 
 // State
 let localStream;
@@ -22,7 +22,6 @@ const rtcConfig = {
 // 1. User Interaction (Click to Start)
 overlay.addEventListener('click', async () => {
     overlay.classList.add('hidden');
-    statusMsg.innerText = "Initializing...";
     await initAudio();
     joinLobby();
 });
@@ -38,8 +37,10 @@ visualizerCircle.addEventListener('click', () => {
     }
 
     if (isMuted) {
+        visualizerCircle.classList.add('muted');
         muteMsg.classList.remove('hidden');
     } else {
+        visualizerCircle.classList.remove('muted');
         muteMsg.classList.add('hidden');
     }
 });
@@ -66,32 +67,29 @@ async function initAudio() {
     }
 }
 
-// Colors: Blue -> Light Blue -> Dark Blue -> Light Purple -> Purple -> Dark Purple
+// Colors: Ultra Bright Neon Palette
 const colors = [
-    [0, 123, 255],   // Blue
-    [100, 200, 255], // Light Blue
-    [0, 50, 150],    // Dark Blue
-    [200, 150, 255], // Light Purple
-    [150, 50, 255],  // Purple
-    [80, 0, 150]     // Dark Purple
+    [0, 255, 255],     // Cyan
+    [255, 0, 255],     // Magenta
+    [138, 43, 226],    // Blue Violet
+    [50, 255, 50],     // Neon Green
+    [255, 20, 147],    // Deep Pink
+    [0, 191, 255]      // Deep Sky Blue
 ];
 
 let currentIndex = 0;
 let nextIndex = 1;
 let interpolationFactor = 0;
+let smoothedVolume = 0;
 
 function animateVisualizer() {
     if (!analyser) return;
 
     requestAnimationFrame(animateVisualizer);
 
-    if (isMuted) {
-        // Red state when muted
-        visualizerCircle.style.transform = `scale(1.0)`;
-        visualizerCircle.style.background = `radial-gradient(circle at 30% 30%, rgba(255,200,200,0.4), rgb(200, 0, 0))`;
-        visualizerCircle.style.boxShadow = `0 0 20px rgba(255, 0, 0, 0.5)`;
-        return;
-    }
+    // If muted, let CSS handle the state via .muted class
+    // We explicitly return to avoid overriding CSS styles with JS styles this frame
+    if (isMuted) return;
 
     analyser.getByteFrequencyData(dataArray);
 
@@ -101,15 +99,15 @@ function animateVisualizer() {
     }
     const average = sum / dataArray.length;
 
-    // Scale: Smoother, less jumpy
-    const targetScale = 1 + (average / 200);
-    // We could use linear interpolation for scale too, but direct mapping is reactive enough for voice.
+    // SMOOTHING: Ultra Slower Lerp for creamy motion
+    smoothedVolume += (average - smoothedVolume) * 0.08;
 
-    // Color Transition Logic
-    // Move factor based on volume. Louder = faster change? 
-    // Or just simple continuous smooth flow? Let's do continuous slow flow + volume boost
-    interpolationFactor += 0.005 + (average / 5000);
+    // Scale
+    const targetScale = 1 + (smoothedVolume / 150);
 
+    // Color Transition
+    // Very slow migration
+    interpolationFactor += 0.002 + (smoothedVolume / 10000);
     if (interpolationFactor >= 1) {
         interpolationFactor = 0;
         currentIndex = nextIndex;
@@ -126,19 +124,41 @@ function animateVisualizer() {
     const color = `rgb(${r}, ${g}, ${b})`;
 
     visualizerCircle.style.transform = `scale(${targetScale})`;
-    // Use background instead of radial-gradient for smoother solid color jelly look, or gradient
-    visualizerCircle.style.background = `radial-gradient(circle at 30% 30%, rgba(255,255,255,0.4), ${color})`;
-    visualizerCircle.style.boxShadow = `0 0 ${20 + average / 2}px ${color}`;
+
+    // ABSTRACT JELLY BACKGROUND + COLOR
+    // We update the linear-gradient part dynamicallly, keeping the radial highlights
+    visualizerCircle.style.background = `
+        radial-gradient(circle at 30% 20%, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0) 20%),
+        radial-gradient(circle at 70% 80%, rgba(255,255,255,0.5) 0%, rgba(255,255,255,0) 30%),
+        linear-gradient(135deg, ${color}, rgba(${r},${g},${b},0.8))
+    `;
+
+    // DYNAMIC BACKLIGHT: Boosted Spread
+    const glowOpacity = 0.6 + (smoothedVolume / 80);
+    const glowSpread = 50 + (smoothedVolume * 3);
+
+    visualizerCircle.style.boxShadow = `
+        inset 10px 10px 30px rgba(255,255,255,0.5), 
+        inset -10px -10px 30px rgba(0,0,0,0.3),
+        0 0 ${glowSpread}px rgba(${r}, ${g}, ${b}, ${glowOpacity}),
+        0 0 ${glowSpread * 2.5}px rgba(${r}, ${g}, ${b}, ${glowOpacity * 0.6})
+    `;
 }
 
 // 3. Signaling & Mesh Networking
 function joinLobby() {
     socket.emit('join-room');
+    if (roomCounter) roomCounter.classList.remove('hidden');
 }
+
+socket.on('room-count', (count) => {
+    // Exact Russian Text Requested
+    if (roomCounter) roomCounter.innerText = `Участников: ${count}`;
+});
 
 socket.on('user-connected', async (userId) => {
     console.log('User connected:', userId);
-    await createPeerConnection(userId, true); // true = initiator
+    await createPeerConnection(userId, true);
 });
 
 socket.on('user-disconnected', (userId) => {
@@ -172,37 +192,27 @@ socket.on('ice-candidate', async (payload) => {
 });
 
 async function createPeerConnection(targetId, isInitiator, offerSdp = null) {
-    if (peers[targetId]) return; // Already exists
+    if (peers[targetId]) return;
 
     const pc = new RTCPeerConnection(rtcConfig);
     peers[targetId] = pc;
 
-    // Add local stream
     localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
 
-    // Handle remote stream
     pc.ontrack = (event) => {
-        // 1. Play the audio (Standard WebRTC)
         const remoteStream = event.streams[0];
         const audioEl = new Audio();
         audioEl.srcObject = remoteStream;
         audioEl.autoplay = true;
         audioContainer.appendChild(audioEl);
 
-        // 2. Connect to Visualizer
-        // We need to clone the stream or source to connect it to Web Audio API
-        // while also letting it play via the <audio> element or audioContext.destination
         if (audioContext) {
             const remoteSource = audioContext.createMediaStreamSource(remoteStream);
-            remoteSource.connect(analyser); // Visualize it!
-
-            // Note: createMediaStreamSource disconnects the stream from default output in some browsers.
-            // So we must connect it to destination to hear it.
+            remoteSource.connect(analyser);
             remoteSource.connect(audioContext.destination);
         }
     };
 
-    // ICE Candidates
     pc.onicecandidate = (event) => {
         if (event.candidate) {
             socket.emit('ice-candidate', {
@@ -214,12 +224,10 @@ async function createPeerConnection(targetId, isInitiator, offerSdp = null) {
     };
 
     if (isInitiator) {
-        // Create Offer
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
         socket.emit('offer', { target: targetId, caller: socket.id, sdp: offer });
     } else {
-        // Create Answer
         await pc.setRemoteDescription(new RTCSessionDescription(offerSdp));
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);

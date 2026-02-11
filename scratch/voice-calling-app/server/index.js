@@ -16,7 +16,14 @@ io.on('connection', (socket) => {
     socket.on('join-room', () => {
         socket.join(ROOM_ID);
         console.log(`User ${socket.id} joined ${ROOM_ID}`);
+
+        // Notify others
         socket.to(ROOM_ID).emit('user-connected', socket.id);
+
+        // Update room count
+        const room = io.sockets.adapter.rooms.get(ROOM_ID);
+        const count = room ? room.size : 0;
+        io.to(ROOM_ID).emit('room-count', count);
     });
 
     // Handle WebRTC signaling
@@ -35,6 +42,11 @@ io.on('connection', (socket) => {
     socket.on('disconnect', () => {
         console.log('User disconnected:', socket.id);
         socket.to(ROOM_ID).emit('user-disconnected', socket.id);
+
+        // Update room count
+        const room = io.sockets.adapter.rooms.get(ROOM_ID);
+        const count = room ? room.size : 0;
+        io.to(ROOM_ID).emit('room-count', count);
     });
 });
 

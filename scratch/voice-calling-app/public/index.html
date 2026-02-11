@@ -16,11 +16,14 @@
         </div>
     </div>
 
-    <div class="visualizer-container">
-        <div id="visualizer-circle"></div>
-        <p id="status-msg">Waiting for others...</p>
-        <p id="mute-msg" class="hidden">Вы отключили микрофон.<br>Нажмите на красный круг, чтобы включить</p>
-    </div>
+    <!-- Main Visualizer Circle -->
+    <div id="visualizer-circle"></div>
+
+    <!-- Mute Message (Below Circle) -->
+    <p id="mute-msg" class="hidden">Вы отключили микрофон.<br>Нажмите на красный круг, чтобы включить</p>
+
+    <!-- Room Counter (Bottom of Screen) -->
+    <p id="room-counter" class="hidden">0 участников</p>
 
     <!-- Hidden audio container for remote streams -->
     <div id="audio-container"></div>
